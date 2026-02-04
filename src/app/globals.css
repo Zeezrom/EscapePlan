@@ -1,0 +1,120 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* EscapePlan: "worn-industrial" demo theme helpers */
+:root {
+  --ep-accent: #2563eb;
+  --ep-accent-strong: #1d4ed8;
+  --ep-accent-text: #93c5fd;
+  --ep-accent-rgb: 37 99 235;
+  --ep-ember-rgb: 234 88 12;
+  /* Defaults (overridden per-tribe by AppLayout inline vars) */
+  --ep-border: rgba(37, 99, 235, 0.62);
+  --ep-border-strong: rgba(37, 99, 235, 0.82);
+  --ep-glow: rgba(37, 99, 235, 0.22);
+  --ep-glow-top: rgba(37, 99, 235, 0.18);
+  --ep-glow-bottom: rgba(234, 88, 12, 0.08);
+}
+
+.ep-shell {
+  position: relative;
+  background-color: #070a0f;
+}
+.ep-shell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -10;
+  background-image:
+    radial-gradient(
+      ellipse at top,
+      var(--ep-glow-top),
+      transparent 45%
+    ),
+    radial-gradient(
+      ellipse at bottom,
+      var(--ep-glow-bottom),
+      transparent 55%
+    );
+}
+
+.ep-btn-primary {
+  background: var(--ep-accent);
+}
+.ep-btn-primary:hover {
+  background: var(--ep-accent-strong);
+}
+.ep-link {
+  color: var(--ep-accent-text);
+}
+.ep-link:hover {
+  filter: brightness(1.05);
+}
+
+/* Accent-forward outlines so tribe style is obvious */
+.ep-divider {
+  border-color: var(--ep-border);
+}
+.ep-panel {
+  border: 2px solid var(--ep-border);
+  background: rgb(2 6 23 / 0.55);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.35) inset,
+    0 0 22px var(--ep-glow);
+}
+.ep-panel:hover {
+  border-color: var(--ep-border-strong);
+}
+.ep-chip {
+  border: 1px solid var(--ep-border);
+  background: rgb(0 0 0 / 0.22);
+}
+.ep-chip-strong {
+  border: 1px solid var(--ep-border-strong);
+  background: rgb(0 0 0 / 0.25);
+}
+
+.ep-noise {
+  position: relative;
+}
+.ep-noise::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.12;
+  mix-blend-mode: overlay;
+  background-image:
+    linear-gradient(0deg, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.05)),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.025) 0px,
+      rgba(255, 255, 255, 0.025) 1px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, 0) 6px
+    );
+}

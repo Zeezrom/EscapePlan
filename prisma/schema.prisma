@@ -1,0 +1,637 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PlatformRole {
+  USER
+  SUPER_ADMIN
+}
+
+enum VillageRole {
+  MEMBER
+  MODERATOR
+  CHIEF_ADMIN
+}
+
+enum TribeRole {
+  MEMBER
+  LEADER
+}
+
+enum ChannelType {
+  VILLAGE
+  TRIBE
+  DM
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  DISPUTED
+  CANCELLED
+}
+
+enum ListingTradeType {
+  BARTER
+  TOKEN
+  MIXED
+}
+
+enum ListingCondition {
+  NEW
+  LIKE_NEW
+  GOOD
+  FAIR
+  POOR
+}
+
+enum ProposalType {
+  ELECTION
+  POLICY_CHANGE
+  BUDGET_RESOURCE
+  OTHER
+}
+
+enum ProposalStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  ENACTED
+  REJECTED
+}
+
+enum ProposalScopeEligibility {
+  VILLAGE_MEMBERS
+  TRIBE_MEMBERS
+}
+
+enum VoteChoice {
+  YES
+  NO
+  ABSTAIN
+}
+
+enum BulletinPriority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+enum ReportTargetType {
+  MESSAGE
+  LISTING
+  USER
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  ACTIONED
+  DISMISSED
+}
+
+model User {
+  id           String       @id @default(cuid())
+  platformRole PlatformRole @default(USER)
+
+  email         String?   @unique
+  phone         String?   @unique
+  handle        String?   @unique
+  name          String?
+  image         String?
+  emailVerified DateTime?
+  bio           String?
+  tags          String[]  @default([])
+  reputation    Int       @default(0)
+
+  villageId String?
+  village   Village? @relation(fields: [villageId], references: [id], onDelete: SetNull)
+
+  villageMembership VillageMembership?
+  tribeMembership   TribeMembership?
+  wallet            WalletConnection?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages          Message[]          @relation("MessageAuthor")
+  deletedMessages   Message[]          @relation("MessageDeletedBy")
+  messageReactions  MessageReaction[]
+  listings          Listing[]
+  offersBought      Offer[]            @relation("OfferBuyer")
+  offersSold        Offer[]            @relation("OfferSeller")
+  proposals         Proposal[]
+  votes             Vote[]
+  bulletins         Bulletin[]
+  createdInvites    InviteCode[]       @relation("InviteCreatedBy")
+  inviteRedemptions InviteRedemption[]
+  auditLogs         AuditLog[]         @relation("AuditActor")
+  reportsFiled      ModerationReport[] @relation("ReportsFiled")
+  reportsResolved   ModerationReport[] @relation("ReportsResolved")
+  dmThreadsA        DirectThread[]     @relation("DirectThreadUserA")
+  dmThreadsB        DirectThread[]     @relation("DirectThreadUserB")
+  accounts          Account[]
+  sessions          Session[]
+  tribes            Tribe[]
+  offerMessages     OfferMessage[]
+  moderationReports ModerationReport[]
+
+  @@index([villageId])
+}
+
+// --- Auth.js / NextAuth tables (Prisma Adapter) ---
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Village {
+  id          String  @id @default(cuid())
+  name        String
+  slug        String  @unique
+  description String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users         User[]
+  memberships   VillageMembership[]
+  tribes        Tribe[]
+  channels      Channel[]
+  listings      Listing[]
+  proposals     Proposal[]
+  bulletins     Bulletin[]
+  invites       InviteCode[]
+  auditLogs     AuditLog[]
+  reports       ModerationReport[]
+  directThreads DirectThread[]
+  messages      Message[]
+  offers        Offer[]
+  transactions  Transaction[]
+}
+
+model VillageMembership {
+  id        String      @id @default(cuid())
+  villageId String
+  userId    String      @unique
+  role      VillageRole @default(MEMBER)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  village Village @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([villageId, role])
+}
+
+model Tribe {
+  id        String @id @default(cuid())
+  villageId String
+
+  name         String
+  description  String?
+  leaderUserId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  village Village @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  leader  User?   @relation(fields: [leaderUserId], references: [id], onDelete: SetNull)
+
+  memberships TribeMembership[]
+  channels    Channel[]
+  listings    Listing[]
+  proposals   Proposal[]
+  bulletins   Bulletin[]
+  invites     InviteCode[]
+
+  @@index([villageId])
+}
+
+// MVP: 0..1 tribe membership per user (enforced by unique(userId))
+model TribeMembership {
+  id      String    @id @default(cuid())
+  tribeId String
+  userId  String    @unique
+  role    TribeRole @default(MEMBER)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tribe Tribe @relation(fields: [tribeId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tribeId, role])
+}
+
+model Channel {
+  id        String      @id @default(cuid())
+  villageId String
+  tribeId   String?
+  type      ChannelType
+  name      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  village Village @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  tribe   Tribe?  @relation(fields: [tribeId], references: [id], onDelete: Cascade)
+
+  messages Message[]
+  dmThread DirectThread?
+
+  @@index([villageId, type])
+  @@index([tribeId])
+}
+
+// One-to-one DM threads (MVP).
+model DirectThread {
+  id        String @id @default(cuid())
+  villageId String
+  channelId String @unique
+
+  userAId String
+  userBId String
+
+  createdAt DateTime @default(now())
+
+  village Village @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  userA   User    @relation("DirectThreadUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB   User    @relation("DirectThreadUserB", fields: [userBId], references: [id], onDelete: Cascade)
+
+  @@unique([userAId, userBId, villageId])
+  @@index([villageId])
+}
+
+model Message {
+  id        String @id @default(cuid())
+  villageId String
+  channelId String
+  authorId  String
+
+  content     String
+  deletedAt   DateTime?
+  deletedById String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  village   Village @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  channel   Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  author    User    @relation("MessageAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  deletedBy User?   @relation("MessageDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  reactions MessageReaction[]
+  reports   ModerationReport[]
+
+  @@index([channelId, createdAt])
+  @@index([villageId, createdAt])
+}
+
+model MessageReaction {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
+}
+
+model Listing {
+  id        String  @id @default(cuid())
+  villageId String
+  tribeId   String?
+  creatorId String
+
+  title       String
+  description String
+  category    String
+  condition   ListingCondition
+  tradeType   ListingTradeType
+
+  // Privacy: approximate only (e.g., "Austin, TX")
+  locationText   String?
+  radiusKmBucket Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  village Village @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  tribe   Tribe?  @relation(fields: [tribeId], references: [id], onDelete: SetNull)
+  creator User    @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+
+  photos  ListingPhoto[]
+  offers  Offer[]
+  reports ModerationReport[]
+
+  @@index([villageId, createdAt])
+  @@index([tribeId, createdAt])
+}
+
+model ListingPhoto {
+  id        String @id @default(cuid())
+  listingId String
+  url       String
+  sortOrder Int    @default(0)
+
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([listingId])
+}
+
+model Offer {
+  id        String @id @default(cuid())
+  villageId String
+  listingId String
+
+  buyerId  String
+  sellerId String
+
+  status OfferStatus @default(PENDING)
+
+  // Structured offer fields (MVP)
+  barterText     String?
+  tokenAmount    Decimal? @db.Decimal(38, 18)
+  currencySymbol String? // e.g. "VIL" (UI hint only)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  village Village @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  buyer   User    @relation("OfferBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
+  seller  User    @relation("OfferSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+
+  messages    OfferMessage[]
+  transaction Transaction?
+
+  @@index([listingId, createdAt])
+  @@index([buyerId, createdAt])
+}
+
+model OfferMessage {
+  id        String   @id @default(cuid())
+  offerId   String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+
+  offer  Offer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  author User  @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([offerId, createdAt])
+}
+
+model Transaction {
+  id        String @id @default(cuid())
+  villageId String
+  offerId   String @unique
+
+  status TransactionStatus @default(PENDING)
+
+  chainId     Int?
+  tokenTxHash String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  village Village @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  offer   Offer   @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@index([villageId, createdAt])
+}
+
+model Proposal {
+  id        String  @id @default(cuid())
+  villageId String
+  tribeId   String?
+  creatorId String
+
+  type   ProposalType
+  title  String
+  body   String
+  status ProposalStatus @default(DRAFT)
+
+  eligibility ProposalScopeEligibility
+  quorumCount Int                      @default(0)
+
+  openAt   DateTime?
+  closeAt  DateTime?
+  closedAt DateTime?
+
+  // Flexible metadata for elections, budgets, etc.
+  metadata Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  village Village @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  tribe   Tribe?  @relation(fields: [tribeId], references: [id], onDelete: SetNull)
+  creator User    @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+
+  votes Vote[]
+
+  @@index([villageId, status, createdAt])
+  @@index([tribeId, status, createdAt])
+}
+
+model Vote {
+  id         String     @id @default(cuid())
+  proposalId String
+  voterId    String
+  choice     VoteChoice
+  createdAt  DateTime   @default(now())
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  voter    User     @relation(fields: [voterId], references: [id], onDelete: Cascade)
+
+  @@unique([proposalId, voterId])
+  @@index([proposalId, createdAt])
+}
+
+model Bulletin {
+  id        String  @id @default(cuid())
+  villageId String
+  tribeId   String?
+  authorId  String
+
+  title     String
+  body      String
+  priority  BulletinPriority @default(NORMAL)
+  pinned    Boolean          @default(false)
+  expiresAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  village Village @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  tribe   Tribe?  @relation(fields: [tribeId], references: [id], onDelete: SetNull)
+  author  User    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([villageId, createdAt])
+  @@index([tribeId, createdAt])
+}
+
+model InviteCode {
+  id        String  @id @default(cuid())
+  villageId String
+  tribeId   String?
+
+  createdById String
+  code        String @unique
+
+  // constraints
+  maxUses   Int? // null = unlimited (MVP might keep it non-null for safety)
+  usesCount Int       @default(0)
+  expiresAt DateTime?
+  oneTime   Boolean   @default(false)
+
+  // onboarding assignments
+  assignVillageRole VillageRole @default(MEMBER)
+  assignTribe       Boolean     @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  village   Village @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  tribe     Tribe?  @relation(fields: [tribeId], references: [id], onDelete: SetNull)
+  createdBy User    @relation("InviteCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+
+  redemptions InviteRedemption[]
+
+  @@index([villageId, createdAt])
+  @@index([tribeId])
+}
+
+model InviteRedemption {
+  id           String   @id @default(cuid())
+  inviteId     String
+  redeemedById String
+  redeemedAt   DateTime @default(now())
+
+  invite     InviteCode @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  redeemedBy User       @relation(fields: [redeemedById], references: [id], onDelete: Cascade)
+
+  @@unique([inviteId, redeemedById])
+  @@index([redeemedById, redeemedAt])
+}
+
+model AuditLog {
+  id        String  @id @default(cuid())
+  villageId String
+  actorId   String?
+
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   Json?
+
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  village Village @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  actor   User?   @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([villageId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model ModerationReport {
+  id        String @id @default(cuid())
+  villageId String
+
+  reporterId String
+  targetType ReportTargetType
+
+  messageId    String?
+  listingId    String?
+  targetUserId String?
+
+  reason  String
+  details String?
+  status  ReportStatus @default(OPEN)
+
+  resolvedById String?
+  resolvedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  village    Village @relation(fields: [villageId], references: [id], onDelete: Cascade)
+  reporter   User    @relation("ReportsFiled", fields: [reporterId], references: [id], onDelete: Cascade)
+  resolvedBy User?   @relation("ReportsResolved", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  message    Message? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  listing    Listing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  targetUser User?    @relation(fields: [targetUserId], references: [id], onDelete: SetNull)
+
+  @@index([villageId, status, createdAt])
+  @@index([reporterId, createdAt])
+}
+
+model WalletConnection {
+  id     String @id @default(cuid())
+  userId String @unique
+
+  address String
+  chainId Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
